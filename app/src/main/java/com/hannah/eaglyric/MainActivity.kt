@@ -274,6 +274,7 @@ private fun EaglyricAppNavHost(
     val currentRoute = backStackEntry?.destination?.route
     val view = LocalView.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val reducedMotion = rememberReducedMotion()
 
     if (!view.isInEditMode) {
@@ -346,8 +347,10 @@ private fun EaglyricAppNavHost(
                 onUpdateClick = {
                     val info = updateInfo
                     if (info != null) {
-                        UpdateChecker.downloadApk(context, info.apkUrl)
                         viewModel.dismissUpdate()
+                        scope.launch {
+                            UpdateChecker.downloadAndInstall(context, info.apkUrl)
+                        }
                     }
                 },
                 onDismissUpdate = viewModel::dismissUpdate

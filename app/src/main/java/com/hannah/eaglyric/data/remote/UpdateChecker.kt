@@ -3,30 +3,15 @@ package com.hannah.eaglyric.data.remote
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.app.DownloadManager
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.net.HttpURLConnection
 import java.net.URL
 
-/**
- * Checks for app updates hosted on GitHub Releases.
- *
- * Place a version.json file at the raw URL below in your GitHub repo:
- *   https://raw.githubusercontent.com/p-esad0416/Stanza/main/version.json
- *
- * version.json format:
- * {
- *   "versionCode": 2,
- *   "versionName": "1.1",
- *   "changelog": "Bug fixes and performance improvements.",
- *   "apkUrl": "https://github.com/p-esad0416/Stanza/releases/download/v1.1/stanza-v1.1.apk",
- *   "mandatory": false
- * }
- */
 object UpdateChecker {
 
     private const val VERSION_JSON_URL =
@@ -64,37 +49,52 @@ object UpdateChecker {
     }
 
     /**
-     * Downloads the APK using DownloadManager (shows system notification).
-     * Call [launchInstaller] separately once the download completes.
-     *
-     * Returns the DownloadManager download ID so the caller can track completion
-     * via ACTION_DOWNLOAD_COMPLETE broadcast or DownloadManager query.
+     * Downloads the APK on the IO dispatcher then immediately launches
+     * the system package installer. Call this from a coroutine scope.
+     * Returns true on success, false on failure.
      */
-    fun downloadApk(context: Context, apkUrl: String): Long {
-        val apkDir = File(context.cacheDir, "apk_downloads").apply { mkdirs() }
-        val apkFile = File(apkDir, "stanza-update.apk")
-        // Remove stale partial download if present
-        if (apkFile.exists()) apkFile.delete()
+    suspend fun downloadAndInstall(
+        context: Context,
+        apkUrl: String,
+        onProgress: (Int) -> Unit = {}
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val apkDir = File(context.cacheDir, "apk_downloads").apply { mkdirs() }
+            val apkFile = File(apkDir, "stanza-update.apk")
+            if (apkFile.exists()) apkFile.delete()
 
-        val request = DownloadManager.Request(Uri.parse(apkUrl))
-            .setTitle("Stanza Update")
-            .setDescription("Downloading update…")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationUri(Uri.fromFile(apkFile))
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(false)
+            val connection = URL(apkUrl).openConnection() as HttpURLConnection
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 60_000
+            connection.connect()
 
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        return dm.enqueue(request)
+            val totalBytes = connection.contentLength
+            var downloadedBytes = 0
+
+            connection.inputStream.use { input ->
+                apkFile.outputStream().use { output ->
+                    val buffer = ByteArray(8 * 1024)
+                    var bytes: Int
+                    while (input.read(buffer).also { bytes = it } != -1) {
+                        output.write(buffer, 0, bytes)
+                        downloadedBytes += bytes
+                        if (totalBytes > 0) {
+                            onProgress((downloadedBytes * 100 / totalBytes))
+                        }
+                    }
+                }
+            }
+
+            withContext(Dispatchers.Main) {
+                launchInstaller(context, apkFile)
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
-    /**
-     * Returns the expected APK file path in cache for use after download completes.
-     */
-    fun getApkFile(context: Context): File =
-        File(File(context.cacheDir, "apk_downloads"), "stanza-update.apk")
-
-    fun launchInstaller(context: Context, apkFile: File) {
+    private fun launchInstaller(context: Context, apkFile: File) {
         if (!apkFile.exists()) return
         val uri = FileProvider.getUriForFile(
             context,
