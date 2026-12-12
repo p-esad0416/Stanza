@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stanza — Songbook Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="ambient-paper" aria-hidden="true"></div>
+
+  <!-- 1. LOADING GATE -->
+  <section id="view-loading" class="gate-shell" aria-live="polite">
+    <div class="gate-card">
+      <div class="brand-kicker">
+        <span class="brand-dot"></span>
+        <span>Stanza Cloud Songbook</span>
+      </div>
+      <h1 class="editorial-title">Connecting to Firestore</h1>
+      <p class="gate-subtitle" style="margin-bottom: 0;">
+        Checking your admin session and opening the published library.
+      </p>
+    </div>
+  </section>
+
+  <!-- 2. SIGN-IN GATE -->
+  <section id="view-login" class="gate-shell" hidden>
+    <div class="gate-card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div class="brand-kicker" style="margin-bottom: 0;">
+          <span class="brand-dot"></span>
+          <span>Stanza Admin Desk</span>
+        </div>
+        <button type="button" id="login-theme-btn" class="icon-btn" title="Switch light or dark theme" aria-label="Switch theme">
+          <svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+            <path d="M235.54,150.21a104.84,104.84,0,0,1-37,52.91A104,104,0,0,1,32,120,103.09,103.09,0,0,1,52.88,57.48a104.84,104.84,0,0,1,52.91-37,8,8,0,0,1,10,10,88.08,88.08,0,0,0,109.8,109.8,8,8,0,0,1,10,10Z"/>
+          </svg>
+        </button>
+      </div>
+      <h1 class="editorial-title">Sign in to publish</h1>
+      <p class="gate-subtitle">
+        Use the same admin email and password configured in Firebase Authentication. Published songs sync to every Stanza phone.
+      </p>
+
+      <form id="login-form" class="auth-form" novalidate>
+        <div>
+          <label class="field-label" for="login-email">Admin Email</label>
+          <input
+            id="login-email"
+            type="email"
+            class="input-text"
+            autocomplete="email"
+            placeholder="admin@church.org"
+            required
+          />
+        </div>
+
+        <div>
+          <label class="field-label" for="login-password">Password</label>
+          <input
+            id="login-password"
+            type="password"
+            class="input-text"
+            autocomplete="current-password"
+            placeholder="Enter password"
+            required
+          />
+        </div>
+
+        <div id="login-error" class="error-banner" role="alert" hidden></div>
+
+        <button type="submit" id="login-submit-btn" class="btn btn-primary" style="width: 100%; margin-top: 4px;">
+          Sign In as Admin
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- 3. SIGNED-IN BUT NOT ALLOWLISTED GATE -->
+  <section id="view-pending-role" class="gate-shell" hidden>
+    <div class="gate-card" style="max-width: 500px;">
+      <div class="brand-kicker">
+        <span class="brand-dot" style="background: var(--joyful-ink);"></span>
+        <span>Admin Allowlist Required</span>
+      </div>
+      <h1 class="editorial-title">Admin role pending</h1>
+      <p class="gate-subtitle">
+        Signed in as <strong id="pending-email"></strong>, but this UID is not listed in Firestore's <code>admins</code> collection yet.
+      </p>
+
+      <label class="field-label">Your Firebase User UID</label>
+      <div class="uid-box">
+        <span id="pending-uid"></span>
+        <button type="button" id="copy-uid-btn" class="btn btn-secondary" style="min-height: 30px; padding: 4px 10px; font-size: 12px;">
+          Copy UID
+        </button>
+      </div>
+
+      <p style="font-size: 12.5px; color: var(--ink-muted); margin: 14px 0 22px;">
+        In Firebase Console &rarr; Firestore Database, create a document at <code>admins/{your_uid}</code>, then click Re-check below.
+      </p>
+
+      <div style="display: flex; gap: 10px;">
+        <button type="button" id="recheck-role-btn" class="btn btn-primary" style="flex: 1;">
+          Re-check Admin Access
+        </button>
+        <button type="button" id="pending-signout-btn" class="btn btn-secondary">
+          Sign Out
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. MAIN 3-PANE DESKTOP ADMIN WORKSPACE -->
+  <div id="view-workspace" class="workspace-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 class="topbar-brand">Stanza</h1>
+        <div class="topbar-meta">
+          <span class="pill pill-ready" id="live-connection-pill">Live Firestore</span>
+          <span id="library-count-label">0 published songs</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button type="button" id="bulk-import-btn" class="btn btn-ghost" title="Paste multiple songs at once">
+          <svg width="15" height="15" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+            <path d="M216,40H72A16,16,0,0,0,56,56V72H40A16,16,0,0,0,24,88V200a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V184h16a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM184,200H40V88H184Zm32-32H200V88a16,16,0,0,0-16-16H72V56H216Z"/>
+          </svg>
+          <span>Bulk Paste</span>
+        </button>
+
+        <button type="button" id="new-song-btn" class="btn btn-secondary" title="Start a new song (Alt+N)">
+          <svg width="15" height="15" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+            <path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/>
+          </svg>
+          <span>New Song</span>
+        </button>
+
+        <div class="admin-account-chip">
+          <span class="brand-dot"></span>
+          <span id="workspace-admin-email">admin</span>
+        </div>
+
+        <button type="button" id="workspace-theme-btn" class="icon-btn" title="Switch light or dark theme" aria-label="Switch theme">
+          <svg width="16" height="16" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+            <path d="M235.54,150.21a104.84,104.84,0,0,1-37,52.91A104,104,0,0,1,32,120,103.09,103.09,0,0,1,52.88,57.48a104.84,104.84,0,0,1,52.91-37,8,8,0,0,1,10,10,88.08,88.08,0,0,0,109.8,109.8,8,8,0,0,1,10,10Z"/>
+          </svg>
+        </button>
+
+        <button type="button" id="signout-btn" class="btn btn-ghost">
+          Sign Out
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace-grid">
+      <!-- PANE 1: PUBLISHED LIBRARY -->
+      <aside class="pane-library" aria-label="Published songs library">
+        <div class="library-controls">
+          <div class="search-wrap">
+            <svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+              <path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/>
+            </svg>
+            <input
+              id="search-input"
+              type="search"
+              class="search-input"
+              placeholder="Search title, author, or lyrics... (/)"
+              aria-label="Search published songs"
+            />
+          </div>
+
+          <div class="chip-row" role="group" aria-label="Filter by mood">
+            <button type="button" class="filter-chip active" data-mood-filter="ALL">All Moods</button>
+            <button type="button" class="filter-chip" data-mood-filter="JOYFUL">Joyful</button>
+            <button type="button" class="filter-chip" data-mood-filter="SOLEMN">Solemn</button>
+          </div>
+
+          <div class="chip-row" role="group" aria-label="Filter by language">
+            <button type="button" class="filter-chip active" data-lang-filter="ALL">All Languages</button>
+            <button type="button" class="filter-chip" data-lang-filter="TAGALOG">Tagalog</button>
+            <button type="button" class="filter-chip" data-lang-filter="ENGLISH">English</button>
+          </div>
+        </div>
+
+        <div id="library-match-meta" class="library-match-meta" hidden></div>
+        <div id="song-list" class="song-list" role="list"></div>
+      </aside>
+
+      <!-- PANE 2: SONG EDITOR -->
+      <section class="pane-editor" aria-label="Song editor">
+        <div class="editor-header">
+          <div>
+            <h2 id="editor-heading" class="editor-mode-title">New Published Song</h2>
+            <div id="editor-subheading" class="editor-mode-sub">
+              Pushes straight to the shared Firestore songbook
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span id="dirty-indicator" class="pill pill-joyful" hidden>Unsaved edits</span>
+            <button type="button" id="delete-song-btn" class="btn btn-danger" hidden>
+              Remove Song
+            </button>
+          </div>
+        </div>
+
+        <div class="editor-body">
+          <div>
+            <label class="field-label" for="song-title-input">Song Title</label>
+            <input
+              id="song-title-input"
+              type="text"
+              class="input-text title-input"
+              maxlength="200"
+              placeholder="Salamat Panginoon"
+            />
+          </div>
+
+          <div>
+            <label class="field-label" for="song-author-input">
+              Author <span style="font-weight: 400; text-transform: none; letter-spacing: 0;">(Optional)</span>
+            </label>
+            <input
+              id="song-author-input"
+              type="text"
+              class="input-text"
+              maxlength="160"
+              placeholder="e.g., Musikatha, Hillsong Worship"
+            />
+          </div>
+
+          <div class="category-grid">
+            <div>
+              <span class="field-label">Mood</span>
+              <div class="segmented-group" role="radiogroup" aria-label="Song mood">
+                <button type="button" class="segment-btn" data-mood-select="JOYFUL">Joyful</button>
+                <button type="button" class="segment-btn" data-mood-select="SOLEMN">Solemn</button>
+              </div>
+            </div>
+
+            <div>
+              <span class="field-label">Language</span>
+              <div class="segmented-group" role="radiogroup" aria-label="Song language">
+                <button type="button" class="segment-btn" data-lang-select="TAGALOG">Tagalog</button>
+                <button type="button" class="segment-btn" data-lang-select="ENGLISH">English</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="duplicate-banner" class="error-banner" role="alert" hidden></div>
+
+          <div class="lyrics-field-wrap">
+            <div class="lyrics-helper-row">
+              <label class="field-label" for="song-lyrics-input" style="margin-bottom: 0;">Lyrics</label>
+              <span class="lyrics-helper-text">
+                Blank lines split slides &middot; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to publish
+              </span>
+            </div>
+
+            <div class="quick-tags-bar" aria-label="Insert section tag at cursor">
+              <button type="button" class="tag-insert-btn" data-insert-tag="[Verse 1]">[Verse 1]</button>
+              <button type="button" class="tag-insert-btn" data-insert-tag="[Verse 2]">[Verse 2]</button>
+              <button type="button" class="tag-insert-btn" data-insert-tag="[Pre-Chorus]">[Pre-Chorus]</button>
+              <button type="button" class="tag-insert-btn" data-insert-tag="[Chorus]">[Chorus]</button>
+              <button type="button" class="tag-insert-btn" data-insert-tag="[Bridge]">[Bridge]</button>
+              <button type="button" class="tag-insert-btn" data-insert-tag="[Tag]">[Tag]</button>
+              <button type="button" class="tag-insert-btn" data-insert-tag="[Outro]">[Outro]</button>
+            </div>
+
+            <textarea
+              id="song-lyrics-input"
+              class="textarea-lyrics"
+              placeholder="[Verse 1]&#10;Ikaw ay mabuti bawat sandali&#10;Sa habang panahon katapatan Mo'y nananatili&#10;&#10;[Chorus]&#10;Salamat Panginoon sa kabutihan Mo"
+            ></textarea>
+          </div>
+        </div>
+
+        <footer class="editor-footer">
+          <div id="save-hint" class="footer-hint" aria-live="polite">
+            Enter a song title
+          </div>
+          <div class="footer-actions">
+            <button type="button" id="reset-editor-btn" class="btn btn-ghost">
+              Clear
+            </button>
+            <button type="button" id="publish-btn" class="btn btn-primary">
+              Publish Song
+            </button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- PANE 3: LIVE SLIDE DECK PREVIEW -->
+      <aside class="pane-preview" aria-label="Live slide deck preview">
+        <div class="preview-header">
+          <div>
+            <h2 class="editor-mode-title" style="font-size: 18px;">Slide Deck Preview</h2>
+            <div class="editor-mode-sub">Click any section badge to relabel a slide</div>
+          </div>
+          <span id="slide-count-pill" class="pill pill-neutral">0 slides</span>
+        </div>
+
+        <div id="preview-strip" class="preview-strip" hidden></div>
+
+        <div id="slides-preview-list" class="slides-scroll"></div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- MODAL: RELABEL SLIDE SECTION -->
+  <div id="modal-relabel" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="relabel-title">
+      <h3 id="relabel-title" class="modal-title">Section Label</h3>
+      <p class="modal-desc">Choose a standard worship section or type a custom label for this slide.</p>
+
+      <div id="preset-grid" class="preset-grid"></div>
+
+      <div>
+        <label class="field-label" for="custom-label-input">Custom Label</label>
+        <input id="custom-label-input" type="text" class="input-text" maxlength="40" placeholder="e.g. Chorus (Key Change)" />
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="relabel-cancel-btn" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="relabel-apply-btn" class="btn btn-primary">Apply Label</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM SOFT DELETE -->
+  <div id="modal-delete" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+      <h3 id="delete-modal-title" class="modal-title">Remove published song</h3>
+      <p id="delete-modal-desc" class="modal-desc"></p>
+      <div class="modal-actions">
+        <button type="button" id="delete-cancel-btn" class="btn btn-ghost">Keep Song</button>
+        <button type="button" id="delete-confirm-btn" class="btn btn-danger">Remove for Everyone</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: BULK PASTE MULTIPLE SONGS -->
+  <div id="modal-bulk" class="modal-backdrop" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true" aria-labelledby="bulk-modal-title">
+      <h3 id="bulk-modal-title" class="modal-title">Bulk Paste Songs</h3>
+      <p class="modal-desc">
+        Separate multiple songs with a line containing <code>===</code>. On each song, put the title on the first line (optionally followed by <code>| Joyful | Tagalog | Author</code>), then the lyrics below. Duplicate songs with the same Title + Mood + Language are skipped automatically.
+      </p>
+
+      <div class="category-grid" style="margin-bottom: 12px;">
+        <div>
+          <label class="field-label" for="bulk-default-mood">Default Mood</label>
+          <select id="bulk-default-mood" class="input-text">
+            <option value="JOYFUL">Joyful</option>
+            <option value="SOLEMN">Solemn</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="bulk-default-lang">Default Language</label>
+          <select id="bulk-default-lang" class="input-text">
+            <option value="TAGALOG">Tagalog</option>
+            <option value="ENGLISH">English</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="field-label" for="bulk-textarea">Songs Batch</label>
+      <textarea
+        id="bulk-textarea"
+        class="textarea-lyrics"
+        style="min-height: 240px;"
+        placeholder="Salamat Panginoon | Joyful | Tagalog&#10;&#10;[Verse 1]&#10;Ikaw ay mabuti bawat sandali&#10;&#10;[Chorus]&#10;Salamat Panginoon sa kabutihan Mo&#10;===&#10;Goodness of God | Solemn | English&#10;&#10;[Verse 1]&#10;I love You Lord, oh Your mercy never fails me"
+      ></textarea>
+
+      <div id="bulk-preview-count" style="margin-top: 8px; font-size: 12px; color: var(--ink-muted);">
+        0 valid songs detected
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="bulk-cancel-btn" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="bulk-publish-btn" class="btn btn-primary" disabled>Publish All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

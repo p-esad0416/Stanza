@@ -1,0 +1,53 @@
+rules_version = '2';
+
+// Stanza — published song library.
+//   songs/{songId}  : readable by every install, writable only by admins.
+//   admins/{uid}    : allowlist. Create these documents by hand in the Firebase Console
+//                     (document ID = the admin's Auth UID). Never writable from the app.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidSong() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'title', 'author', 'language', 'mood', 'creatorUid', 'updatedAt',
+          'serverUpdatedAt', 'isDeleted', 'slides'
+        ])
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && (!('author' in data) || (data.author is string && data.author.size() <= 160))
+        && data.language in ['TAGALOG', 'ENGLISH']
+        && data.mood in ['JOYFUL', 'SOLEMN']
+        && data.creatorUid == request.auth.uid
+        && data.updatedAt is int
+        && data.isDeleted is bool
+        && data.slides is list
+        && data.slides.size() <= 200
+        // Server clock drives delta sync, so every write must stamp it.
+        && data.serverUpdatedAt == request.time;
+    }
+
+    match /songs/{songId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidSong();
+      // Deletes are soft (isDeleted = true) so every device learns about them on sync.
+      allow delete: if false;
+    }
+
+    match /admins/{uid} {
+      // A signed-in user may check only their own admin status.
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+  }
+}
