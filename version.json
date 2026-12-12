@@ -1,7 +1,7 @@
 {
   "versionCode": 2,
   "versionName": "1.1",
-  "changelog": "Testing Update Flow",
+  "changelog": "Fixed Update Installer",
   "apkUrl": "https://github.com/p-esad0416/Stanza/releases/download/v1.0/stanza-v1.0.apk",
   "mandatory": false
 }
