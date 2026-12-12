@@ -1,6 +1,6 @@
 {
   "versionCode": 3,
-  "versionName": "2.1",
+  "versionName": "2.2",
   "changelog": "Fixed update installer, added version info in Settings.",
   "apkUrl": "https://github.com/p-esad0416/Stanza/releases/download/v2.1/stanza-v2.1.apk",
   "mandatory": false
