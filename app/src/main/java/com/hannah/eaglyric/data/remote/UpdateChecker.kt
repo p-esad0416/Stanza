@@ -2,7 +2,6 @@ package com.hannah.eaglyric.data.remote
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,9 +48,8 @@ object UpdateChecker {
     }
 
     /**
-     * Downloads the APK on the IO dispatcher then immediately launches
-     * the system package installer. Call this from a coroutine scope.
-     * Returns true on success, false on failure.
+     * Downloads the APK following redirects (GitHub releases redirect to CDN),
+     * writes it to cache, then launches the system installer.
      */
     suspend fun downloadAndInstall(
         context: Context,
@@ -63,17 +61,41 @@ object UpdateChecker {
             val apkFile = File(apkDir, "stanza-update.apk")
             if (apkFile.exists()) apkFile.delete()
 
-            val connection = URL(apkUrl).openConnection() as HttpURLConnection
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 60_000
-            connection.connect()
+            // Follow redirects manually so we always land on the actual file
+            var currentUrl = apkUrl
+            var connection: HttpURLConnection
+            var redirectCount = 0
+            while (true) {
+                connection = URL(currentUrl).openConnection() as HttpURLConnection
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 120_000
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("Accept", "application/octet-stream")
+                connection.connect()
+
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    val location = connection.getHeaderField("Location") ?: break
+                    connection.disconnect()
+                    currentUrl = location
+                    redirectCount++
+                    if (redirectCount > 10) break
+                } else {
+                    break
+                }
+            }
+
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                connection.disconnect()
+                return@withContext false
+            }
 
             val totalBytes = connection.contentLength
             var downloadedBytes = 0
 
             connection.inputStream.use { input ->
                 apkFile.outputStream().use { output ->
-                    val buffer = ByteArray(8 * 1024)
+                    val buffer = ByteArray(32 * 1024)
                     var bytes: Int
                     while (input.read(buffer).also { bytes = it } != -1) {
                         output.write(buffer, 0, bytes)
@@ -83,6 +105,13 @@ object UpdateChecker {
                         }
                     }
                 }
+            }
+            connection.disconnect()
+
+            // Sanity check — a valid APK is at minimum a few KB
+            if (apkFile.length() < 1024) {
+                apkFile.delete()
+                return@withContext false
             }
 
             withContext(Dispatchers.Main) {
