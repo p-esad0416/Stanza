@@ -71,6 +71,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.LightMode
@@ -575,6 +576,48 @@ private fun SettingsSheetContent(
                     },
                     onClick = { settingsTab = SettingsTab.ACCOUNT }
                 )
+
+                HorizontalDivider(color = EaglyricColors.BorderHairline)
+
+                // App version
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val pkgInfo = remember(ctx) {
+                    ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(EaglyricColors.SurfaceMuted),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = EaglyricColors.InkCharcoal,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = "Stanza v${pkgInfo.versionName}",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = EaglyricColors.InkCharcoal
+                        )
+                        Text(
+                            text = "Build ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(pkgInfo)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EaglyricColors.InkMuted
+                        )
+                    }
+                }
             }
         }
 
