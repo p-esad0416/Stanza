@@ -54,7 +54,8 @@ data class AdminSession(
     val uid: String? = null,
     val email: String? = null,
     val isSignedIn: Boolean = false,
-    val isAdmin: Boolean = false
+    val isAdmin: Boolean = false,
+    val isSuperAdmin: Boolean = false
 )
 
 object MusicalKeys {
@@ -130,8 +131,12 @@ data class SongWithCustomization(
 
 private val COLLAPSE_WHITESPACE_REGEX = Regex("\\s+")
 
-fun normalizeSongTitle(title: String): String =
-    title.trim().replace(COLLAPSE_WHITESPACE_REGEX, " ")
+fun normalizeSongTitle(title: String): String {
+    return title.trim()
+        .replace(Regex("\\s+"), " ")
+        .replace(Regex("[^\\p{L}\\p{N}\\s]"), "") // strip punctuation
+        .trim()
+}
 
 fun normalizeAuthorName(author: String): String =
     author.trim().replace(COLLAPSE_WHITESPACE_REGEX, " ")

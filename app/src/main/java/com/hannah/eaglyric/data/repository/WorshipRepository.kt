@@ -1,4 +1,4 @@
-package com.hannah.eaglyric.data.repository
+﻿package com.hannah.eaglyric.data.repository
 
 import com.hannah.eaglyric.data.local.HistorySummaryRow
 import com.hannah.eaglyric.data.local.MasterSongEntity
@@ -164,11 +164,15 @@ class WorshipRepository(
                 // Offline: trust the last successful check for this same account.
                 null -> prefs.getLastVerifiedAdminUid() == uid
             }
+            val isSuperAdmin = if (isAdmin) {
+                remote.fetchIsSuperAdmin(uid)
+            } else false
             AdminSession(
                 uid = uid,
                 email = remote.currentEmail(),
                 isSignedIn = true,
-                isAdmin = isAdmin
+                isAdmin = isAdmin,
+                isSuperAdmin = isSuperAdmin
             )
         }
         _adminSession.value = session
@@ -238,7 +242,19 @@ class WorshipRepository(
             syncStatus = if (shouldPublish) SyncStatus.PENDING else SyncStatus.LOCAL_ONLY
         ).withNormalizedSearchFields()
         songDao.upsertMasterSong(entity)
-        if (shouldPublish) syncScheduler.scheduleImmediateConnectedSync()
+        if (shouldPublish && adminUid != null) {
+            remote.writeAuditLog(
+                FirestoreSyncDataSource.AuditLogEntry(
+                    action = "CREATE",
+                    songId = id,
+                    songTitle = entity.title,
+                    performedBy = adminUid,
+                    performedByEmail = remote.currentEmail() ?: "",
+                    timestamp = com.google.firebase.Timestamp.now()
+                )
+            )
+            syncScheduler.scheduleImmediateConnectedSync()
+        }
         return SongSaveResult.Saved(id)
     }
 
@@ -276,7 +292,19 @@ class WorshipRepository(
             syncStatus = if (shouldPublish) SyncStatus.PENDING else SyncStatus.LOCAL_ONLY
         ).withNormalizedSearchFields()
         songDao.upsertMasterSong(updated)
-        if (shouldPublish) syncScheduler.scheduleImmediateConnectedSync()
+        if (shouldPublish && adminUid != null) {
+            remote.writeAuditLog(
+                FirestoreSyncDataSource.AuditLogEntry(
+                    action = "UPDATE",
+                    songId = songId,
+                    songTitle = updated.title,
+                    performedBy = adminUid,
+                    performedByEmail = remote.currentEmail() ?: "",
+                    timestamp = com.google.firebase.Timestamp.now()
+                )
+            )
+            syncScheduler.scheduleImmediateConnectedSync()
+        }
         return SongSaveResult.Saved(songId)
     }
 
@@ -298,6 +326,16 @@ class WorshipRepository(
             )
         )
         syncScheduler.scheduleImmediateConnectedSync()
+        remote.writeAuditLog(
+            FirestoreSyncDataSource.AuditLogEntry(
+                action = "DELETE",
+                songId = songId,
+                songTitle = existing.title,
+                performedBy = adminUid,
+                performedByEmail = remote.currentEmail() ?: "",
+                timestamp = com.google.firebase.Timestamp.now()
+            )
+        )
         return true
     }
 
@@ -336,6 +374,17 @@ class WorshipRepository(
     suspend fun toggleDarkTheme() {
         prefs.toggleDarkTheme()
     }
+
+    val autoUpdateEnabled: Flow<Boolean> = prefs.autoUpdateEnabled
+    suspend fun setAutoUpdateEnabled(enabled: Boolean) = prefs.setAutoUpdateEnabled(enabled)
+
+    suspend fun createUserAccount(email: String, password: String) = remote.createUserAccount(email, password)
+    suspend fun sendPasswordResetEmail(email: String) = remote.sendPasswordResetEmail(email)
+    suspend fun fetchAdminAccounts() = remote.fetchAdminAccounts()
+    suspend fun grantAdminRole(uid: String, email: String) = remote.grantAdminRole(uid, email)
+    suspend fun revokeAdminRole(uid: String) = remote.revokeAdminRole(uid)
+    suspend fun fetchAuditLogs() = remote.fetchAuditLogs()
+    suspend fun fetchContributeCounts() = remote.fetchContributeCounts()
 
     fun triggerBackgroundSync() {
         syncScheduler.scheduleImmediateConnectedSync()

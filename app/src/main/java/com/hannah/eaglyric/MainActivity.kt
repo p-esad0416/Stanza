@@ -353,7 +353,8 @@ private fun EaglyricAppNavHost(
                         }
                     }
                 },
-                onDismissUpdate = viewModel::dismissUpdate
+                onDismissUpdate = viewModel::dismissUpdate,
+                onToggleAutoUpdate = { viewModel.setAutoUpdateEnabled(!homeState.autoUpdateEnabled) }
             )
         }
 
@@ -447,7 +448,6 @@ private fun EaglyricAppNavHost(
                 fontSizeSp = fontSizeSp,
                 canEditMaster = canEdit,
                 onBack = { navController.popBackStack() },
-                onSelectKey = { key -> viewModel.setCustomKey(songId, key) },
                 onAdjustFontSize = viewModel::adjustFontSize,
                 onSaveCustomSlides = { entries -> viewModel.setCustomSlides(songId, entries) },
                 onResetCustomSlides = { viewModel.resetCustomSlides(songId) },

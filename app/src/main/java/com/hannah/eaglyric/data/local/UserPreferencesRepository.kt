@@ -1,4 +1,4 @@
-package com.hannah.eaglyric.data.local
+﻿package com.hannah.eaglyric.data.local
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -27,6 +27,7 @@ class UserPreferencesRepository(private val context: Context) {
         val DARK_THEME_ENABLED = booleanPreferencesKey("dark_theme_enabled")
         val LAST_VERIFIED_ADMIN_UID = stringPreferencesKey("last_verified_admin_uid")
         val HAS_MIGRATED_LOCAL_ONLY = booleanPreferencesKey("has_migrated_local_only")
+        val AUTO_UPDATE_ENABLED = booleanPreferencesKey("auto_update_enabled")
     }
 
     val lyricFontSizeSp: Flow<Float> = context.dataStore.data.map { prefs ->
@@ -111,6 +112,14 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[Keys.HAS_SEEDED_STARTERS] = true
         }
+    }
+
+    val autoUpdateEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.AUTO_UPDATE_ENABLED] ?: true
+    }
+
+    suspend fun setAutoUpdateEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[Keys.AUTO_UPDATE_ENABLED] = enabled }
     }
 
     companion object {

@@ -24,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -57,7 +58,9 @@ data class HomeUiState(
     val adminSession: AdminSession = AdminSession(),
     val showUndoBanner: Boolean = false,
     val isDarkTheme: Boolean = false,
-    val updateInfo: UpdateChecker.VersionInfo? = null
+    val updateInfo: UpdateChecker.VersionInfo? = null,
+    val isSuperAdmin: Boolean = false,
+    val autoUpdateEnabled: Boolean = true
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -146,7 +149,8 @@ class MainViewModel(
         val syncing: Boolean,
         val undoSnapshot: LineupCompletionSnapshot?,
         val darkTheme: Boolean,
-        val adminSession: AdminSession
+        val adminSession: AdminSession,
+        val autoUpdateEnabled: Boolean
     )
 
     private val filterCriteriaFlow = combine(
@@ -226,9 +230,16 @@ class MainViewModel(
         isSyncing,
         pendingUndoSnapshot,
         repository.isDarkTheme,
-        repository.adminSession
-    ) { syncing, undo, darkTheme, session ->
-        ExtraUiMeta(syncing, undo, darkTheme, session)
+        repository.adminSession,
+        repository.autoUpdateEnabled
+    ) { syncing, undo, darkTheme, session, autoUpdate ->
+        ExtraUiMeta(
+            syncing = syncing,
+            undoSnapshot = undo,
+            darkTheme = darkTheme,
+            adminSession = session,
+            autoUpdateEnabled = autoUpdate
+        )
     }
 
     val homeUiState: StateFlow<HomeUiState> = combine(
@@ -264,7 +275,10 @@ class MainViewModel(
             adminSession = meta.adminSession,
             showUndoBanner = meta.undoSnapshot != null,
             isDarkTheme = meta.darkTheme,
-            updateInfo = _updateInfo.value        )
+            updateInfo = _updateInfo.value,
+            isSuperAdmin = meta.adminSession.isSuperAdmin,
+            autoUpdateEnabled = meta.autoUpdateEnabled
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -273,10 +287,14 @@ class MainViewModel(
 
     init {
         viewModelScope.launch {
+            repository.seedStarterSongsIfFirstLaunch()
             repository.refreshAdminSession()
             refreshFromCloud()
         }
-        checkForUpdate()
+        viewModelScope.launch {
+            val shouldCheck = repository.autoUpdateEnabled.first()
+            if (shouldCheck) checkForUpdate()
+        }
     }
 
     fun observeSong(songId: String): Flow<SongWithCustomization?> =
@@ -568,6 +586,30 @@ class MainViewModel(
             } catch (_: Exception) { }
         }
     }
+
+    fun setAutoUpdateEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setAutoUpdateEnabled(enabled) }
+    }
+
+    fun createUserAccount(email: String, password: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch { onResult(repository.createUserAccount(email, password)) }
+    }
+
+    fun sendPasswordResetEmail(email: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(repository.sendPasswordResetEmail(email)) }
+    }
+
+    fun grantAdminRole(uid: String, email: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(repository.grantAdminRole(uid, email)) }
+    }
+
+    fun revokeAdminRole(uid: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(repository.revokeAdminRole(uid)) }
+    }
+
+    suspend fun fetchAdminAccounts() = repository.fetchAdminAccounts()
+    suspend fun fetchAuditLogs() = repository.fetchAuditLogs()
+    suspend fun fetchContributeCounts() = repository.fetchContributeCounts()
 
     class Factory(private val repository: WorshipRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

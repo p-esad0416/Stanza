@@ -93,6 +93,10 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -160,7 +164,7 @@ import kotlinx.coroutines.launch
 
 enum class HomeTab { LIBRARY, HISTORY }
 
-private enum class SettingsTab { MAIN, HISTORY, ACCOUNT }
+private enum class SettingsTab { MAIN, ACCOUNT, SUPERADMIN }
 // ---------------------------------------------------------------------------
 // HomeScreen
 // ---------------------------------------------------------------------------
@@ -192,7 +196,8 @@ fun HomeScreen(
     onDismissUndo: () -> Unit,
     updateInfo: UpdateChecker.VersionInfo? = null,
     onUpdateClick: () -> Unit = {},
-    onDismissUpdate: () -> Unit = {}
+    onDismissUpdate: () -> Unit = {},
+    onToggleAutoUpdate: () -> Unit = {}
 ) {
     var showLaunchSheet by rememberSaveable { mutableStateOf(false) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
@@ -203,7 +208,6 @@ fun HomeScreen(
     val showExpandedLineupPane = widthSize == WindowWidthSize.EXPANDED && uiState.activeLineup.isNotEmpty()
 
     val libraryGridState = rememberLazyGridState()
-    val historyGridState = rememberLazyGridState()
 
     Row(
         modifier = Modifier
@@ -429,17 +433,7 @@ fun HomeScreen(
                     showSettingsSheet = false
                 },
                 onClearAdminError = onClearAdminError,
-                historySongs = uiState.historySongs,
-                historySongCount = uiState.historySongCount,
-                historyTotalLeads = uiState.historyTotalLeads,
-                hasMoreHistory = uiState.hasMoreHistory,
-                historyGridState = historyGridState,
-                onLoadMoreHistory = onLoadMoreHistory,
-                onSongClick = { id ->
-                    showSettingsSheet = false
-                    onSongClick(id)
-                },
-                onToggleLineup = onToggleLineup
+                onToggleAutoUpdate = onToggleAutoUpdate
             )
         }
     }
@@ -460,19 +454,13 @@ private fun SettingsSheetContent(
     onAdminRecheckRole: () -> Unit,
     onAdminSignOut: () -> Unit,
     onClearAdminError: () -> Unit,
-    historySongs: List<SongWithCustomization>,
-    historySongCount: Int,
-    historyTotalLeads: Int,
-    hasMoreHistory: Boolean,
-    historyGridState: LazyGridState,
-    onLoadMoreHistory: () -> Unit,
-    onSongClick: (String) -> Unit,
-    onToggleLineup: (SongWithCustomization) -> Unit
+    onToggleAutoUpdate: () -> Unit
 ) {
     var settingsTab by rememberSaveable { mutableStateOf(SettingsTab.MAIN) }
 
     when (settingsTab) {
         SettingsTab.MAIN -> {
+            val context = androidx.compose.ui.platform.LocalContext.current
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -490,7 +478,13 @@ private fun SettingsSheetContent(
                         .semantics { heading() }
                 )
 
-                // Theme
+                // APPEARANCE section
+                Text(
+                    text = "APPEARANCE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EaglyricColors.InkMuted,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
                 SettingsRow(
                     icon = {
                         Icon(
@@ -530,30 +524,15 @@ private fun SettingsSheetContent(
                     onClick = onToggleTheme
                 )
 
-                HorizontalDivider(color = EaglyricColors.BorderHairline)
+                HorizontalDivider(color = EaglyricColors.BorderHairline, modifier = Modifier.padding(vertical = 8.dp))
 
-                // History
-                SettingsRow(
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Outlined.History,
-                            contentDescription = null,
-                            tint = EaglyricColors.InkCharcoal,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    label = "Worship history",
-                    sublabel = if (historySongCount > 0) {
-                        "$historySongCount songs · $historyTotalLeads total leads"
-                    } else {
-                        "No history yet"
-                    },
-                    onClick = { settingsTab = SettingsTab.HISTORY }
+                // ACCOUNT section
+                Text(
+                    text = "ACCOUNT",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EaglyricColors.InkMuted,
+                    modifier = Modifier.padding(bottom = 4.dp)
                 )
-
-                HorizontalDivider(color = EaglyricColors.BorderHairline)
-
-                // Account
                 SettingsRow(
                     icon = {
                         Icon(
@@ -565,24 +544,87 @@ private fun SettingsSheetContent(
                     },
                     iconBg = if (uiState.adminSession.isAdmin) EaglyricColors.InkCharcoal else null,
                     label = when {
-                        uiState.adminSession.isAdmin -> "Admin · ${uiState.adminSession.email ?: "signed in"}"
-                        uiState.adminSession.isSignedIn -> "Signed in · role pending"
-                        else -> "Admin account"
+                        uiState.adminSession.isSignedIn -> uiState.adminSession.email ?: "Signed in"
+                        else -> "Sign In"
                     },
                     sublabel = when {
-                        uiState.adminSession.isAdmin -> "Publishing active"
-                        uiState.adminSession.isSignedIn -> "Sign in succeeded, check allowlist"
-                        else -> "Sign in to publish songs"
+                        uiState.adminSession.isAdmin -> "Admin · Publishing active"
+                        uiState.adminSession.isSignedIn -> "Signed in · pending approval"
+                        else -> "Tap to sign in"
                     },
                     onClick = { settingsTab = SettingsTab.ACCOUNT }
                 )
 
+                HorizontalDivider(color = EaglyricColors.BorderHairline, modifier = Modifier.padding(vertical = 8.dp))
+
+                // APP section
+                Text(
+                    text = "APP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EaglyricColors.InkMuted,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+                SettingsRow(
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Outlined.SystemUpdateAlt,
+                            contentDescription = null,
+                            tint = EaglyricColors.InkCharcoal,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = "Auto-update",
+                    sublabel = if (uiState.autoUpdateEnabled) "Updates install automatically" else "Updates disabled",
+                    trailingContent = {
+                        Switch(
+                            checked = uiState.autoUpdateEnabled,
+                            onCheckedChange = { onToggleAutoUpdate() },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = EaglyricColors.SurfaceWhite,
+                                checkedTrackColor = EaglyricColors.InkCharcoal,
+                                uncheckedThumbColor = EaglyricColors.InkCharcoal,
+                                uncheckedTrackColor = EaglyricColors.SurfaceMuted,
+                                uncheckedBorderColor = EaglyricColors.BorderStrong
+                            )
+                        )
+                    },
+                    onClick = onToggleAutoUpdate
+                )
+
                 HorizontalDivider(color = EaglyricColors.BorderHairline)
 
-                // App version
-                val ctx = androidx.compose.ui.platform.LocalContext.current
-                val pkgInfo = remember(ctx) {
-                    ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+                SettingsRow(
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = EaglyricColors.InkCharcoal,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = "Share app",
+                    sublabel = "Share the download link",
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = EaglyricColors.InkMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = {
+                        val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_TEXT, "https://github.com/p-esad0416/Stanza/releases/latest")
+                        }
+                        context.startActivity(android.content.Intent.createChooser(sendIntent, "Share Stanza"))
+                    }
+                )
+
+                HorizontalDivider(color = EaglyricColors.BorderHairline)
+
+                val pkgInfo = remember(context) {
+                    context.packageManager.getPackageInfo(context.packageName, 0)
                 }
                 Row(
                     modifier = Modifier
@@ -618,48 +660,28 @@ private fun SettingsSheetContent(
                         )
                     }
                 }
-            }
-        }
 
-        SettingsTab.HISTORY -> {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { settingsTab = SettingsTab.MAIN }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                            contentDescription = "Back to settings",
-                            tint = EaglyricColors.InkCharcoal
-                        )
-                    }
+                if (uiState.isSuperAdmin) {
+                    HorizontalDivider(color = EaglyricColors.BorderHairline, modifier = Modifier.padding(vertical = 8.dp))
                     Text(
-                        text = "Worship history",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                        color = EaglyricColors.InkCharcoal,
-                        modifier = Modifier.semantics { heading() }
+                        text = "SUPERADMIN",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = EaglyricColors.InkMuted,
+                        modifier = Modifier.padding(bottom = 4.dp)
                     )
-                }
-                HorizontalDivider(color = EaglyricColors.BorderHairline)
-
-                Box(modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 480.dp)
-                ) {
-                    HistoryTabContent(
-                        historySongs = historySongs,
-                        historySongCount = historySongCount,
-                        historyTotalLeads = historyTotalLeads,
-                        hasMoreHistory = hasMoreHistory,
-                        gridState = historyGridState,
-                        useMultiColumnCards = false,
-                        hasBottomDock = false,
-                        onLoadMoreHistory = onLoadMoreHistory,
-                        onSongClick = onSongClick,
-                        onToggleLineup = onToggleLineup
+                    SettingsRow(
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Outlined.AdminPanelSettings,
+                                contentDescription = null,
+                                tint = EaglyricColors.SurfaceWhite,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        iconBg = EaglyricColors.InkCharcoal,
+                        label = "Superadmin Panel",
+                        sublabel = "Manage accounts, audit logs, stats",
+                        onClick = { settingsTab = SettingsTab.SUPERADMIN }
                     )
                 }
             }
@@ -688,7 +710,6 @@ private fun SettingsSheetContent(
                     )
                 }
                 HorizontalDivider(color = EaglyricColors.BorderHairline)
-
                 AdminAccessSheetContent(
                     firebaseConfigured = uiState.firebaseConfigured,
                     adminSession = uiState.adminSession,
@@ -705,8 +726,15 @@ private fun SettingsSheetContent(
                 )
             }
         }
+
+        SettingsTab.SUPERADMIN -> {
+            SuperadminPanelContent(
+                onBack = { settingsTab = SettingsTab.MAIN }
+            )
+        }
     }
 }
+
 
 @Composable
 private fun SettingsRow(
@@ -1618,12 +1646,11 @@ private fun HistorySongListItem(
     song: SongWithCustomization, standaloneCard: Boolean, isFirst: Boolean, isLast: Boolean,
     onClick: () -> Unit, onToggleLineup: () -> Unit, modifier: Modifier = Modifier
 ) {
-    val historySubtitle = remember(song.author, song.lastLinedUpAt, song.linedUpCount, song.customKey) {
+    val historySubtitle = remember(song.author, song.lastLinedUpAt, song.customKey) {
         buildList {
             if (song.author.isNotBlank()) add(song.author)
             val ledAt = song.lastLinedUpAt
             if (ledAt != null && ledAt > 0L) add("Led ${formatRelativeDate(ledAt)}")
-            add("${song.linedUpCount}x led")
             if (!song.customKey.isNullOrBlank()) add("Key ${song.customKey}")
         }.joinToString(" · ")
     }
@@ -1635,13 +1662,13 @@ private fun SongLibraryListItem(
     song: SongWithCustomization, standaloneCard: Boolean, isFirst: Boolean, isLast: Boolean,
     onClick: () -> Unit, onToggleLineup: () -> Unit, modifier: Modifier = Modifier
 ) {
-    val detailText = remember(song.author, song.mood, song.language, song.customKey, song.lastLinedUpAt, song.linedUpCount) {
+    val detailText = remember(song.author, song.mood, song.language, song.customKey, song.lastLinedUpAt) {
         buildList {
             if (song.author.isNotBlank()) add(song.author)
             add(song.mood.displayName)
             add(song.language.displayName)
             if (!song.customKey.isNullOrBlank()) add("Key ${song.customKey}")
-            if (song.lastLinedUpAt != null && song.linedUpCount > 0) add("Led ${formatRelativeDate(song.lastLinedUpAt)} (${song.linedUpCount}x)")
+            if (song.lastLinedUpAt != null) add("Led ${formatRelativeDate(song.lastLinedUpAt)}")
         }.joinToString(" · ")
     }
     SongRowCard(song = song, subtitle = detailText, showCategoryDot = true, standaloneCard = standaloneCard, isFirst = isFirst, isLast = isLast, onClick = onClick, onToggleLineup = onToggleLineup, modifier = modifier)
@@ -1856,6 +1883,258 @@ private fun LaunchLineupSheetContent(preferredMode: LiveMode, songCount: Int, on
         Spacer(modifier = Modifier.height(4.dp))
         PrimaryInkButton(text = if (preferredMode == LiveMode.SLIDE_DECK) "Slide Deck · One section at a time" else "Slide Deck", onClick = { onSelectMode(LiveMode.SLIDE_DECK) }, modifier = Modifier.fillMaxWidth())
         SecondaryHairlineButton(text = if (preferredMode == LiveMode.WHOLE_LYRICS) "Whole Lyrics · Full scrollable page" else "Whole Lyrics", onClick = { onSelectMode(LiveMode.WHOLE_LYRICS) }, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SuperadminPanelContent(
+    onBack: () -> Unit
+) {
+    var adminAccounts by remember { mutableStateOf<List<Map<String, Any>>>(emptyList()) }
+    var auditLogs by remember { mutableStateOf<List<com.hannah.eaglyric.data.remote.FirestoreSyncDataSource.AuditLogEntry>>(emptyList()) }
+    var contributeCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var newAccountEmail by rememberSaveable { mutableStateOf("") }
+    var newAccountPassword by rememberSaveable { mutableStateOf("") }
+    var statusMessage by rememberSaveable { mutableStateOf("") }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = context.applicationContext as com.hannah.eaglyric.EaglyricApplication
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        isLoading = true
+        adminAccounts = app.container.repository.fetchAdminAccounts()
+        auditLogs = app.container.repository.fetchAuditLogs()
+        contributeCounts = app.container.repository.fetchContributeCounts()
+        isLoading = false
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                    contentDescription = "Back to settings",
+                    tint = EaglyricColors.InkCharcoal
+                )
+            }
+            Text(
+                text = "Superadmin Panel",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+                color = EaglyricColors.InkCharcoal,
+                modifier = Modifier.semantics { heading() }
+            )
+        }
+        HorizontalDivider(color = EaglyricColors.BorderHairline)
+
+        androidx.compose.foundation.lazy.LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Manage Accounts
+            item {
+                Text(
+                    text = "Manage Accounts",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = EaglyricColors.InkCharcoal
+                )
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newAccountEmail,
+                        onValueChange = { newAccountEmail = it },
+                        label = { Text("Email") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = EaglyricColors.SurfaceWhite,
+                            unfocusedContainerColor = EaglyricColors.SurfaceWhite,
+                            focusedBorderColor = EaglyricColors.InkCharcoal,
+                            unfocusedBorderColor = EaglyricColors.BorderHairline,
+                            focusedTextColor = EaglyricColors.InkCharcoal,
+                            unfocusedTextColor = EaglyricColors.InkCharcoal
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newAccountPassword,
+                        onValueChange = { newAccountPassword = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = EaglyricColors.SurfaceWhite,
+                            unfocusedContainerColor = EaglyricColors.SurfaceWhite,
+                            focusedBorderColor = EaglyricColors.InkCharcoal,
+                            unfocusedBorderColor = EaglyricColors.BorderHairline,
+                            focusedTextColor = EaglyricColors.InkCharcoal,
+                            unfocusedTextColor = EaglyricColors.InkCharcoal
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SecondaryHairlineButton(
+                            text = "Create Account",
+                            enabled = newAccountEmail.isNotBlank() && newAccountPassword.isNotBlank(),
+                            onClick = {
+                                scope.launch {
+                                    val result = app.container.repository.createUserAccount(newAccountEmail.trim(), newAccountPassword)
+                                    if (result.isSuccess) {
+                                        statusMessage = "Account created: ${result.getOrNull()}"
+                                        newAccountEmail = ""
+                                        newAccountPassword = ""
+                                        adminAccounts = app.container.repository.fetchAdminAccounts()
+                                    } else {
+                                        statusMessage = result.exceptionOrNull()?.message ?: "Failed"
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        PrimaryInkButton(
+                            text = "Grant Admin",
+                            enabled = newAccountEmail.isNotBlank(),
+                            onClick = {
+                                scope.launch {
+                                    val result = app.container.repository.grantAdminRole("", newAccountEmail.trim())
+                                    statusMessage = if (result.isSuccess) "Role granted" else result.exceptionOrNull()?.message ?: "Failed"
+                                    if (result.isSuccess) adminAccounts = app.container.repository.fetchAdminAccounts()
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (statusMessage.isNotBlank()) {
+                        Text(
+                            text = statusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EaglyricColors.InkMuted
+                        )
+                    }
+                }
+            }
+
+            if (isLoading) {
+                item {
+                    Text(
+                        text = "Loading...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = EaglyricColors.InkMuted
+                    )
+                }
+            } else {
+                items(adminAccounts.size) { idx ->
+                    val account = adminAccounts[idx]
+                    val uid = account["uid"] as? String ?: ""
+                    val email = account["email"] as? String ?: uid
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = email.ifBlank { uid }, style = MaterialTheme.typography.bodyMedium, color = EaglyricColors.InkCharcoal)
+                            if (uid.isNotBlank()) {
+                                Text(text = uid.take(16) + "...", style = MaterialTheme.typography.labelSmall, color = EaglyricColors.InkMuted)
+                            }
+                        }
+                        SecondaryHairlineButton(
+                            text = "Revoke",
+                            contentColor = EaglyricColors.DangerInk,
+                            onClick = {
+                                scope.launch {
+                                    val result = app.container.repository.revokeAdminRole(uid)
+                                    statusMessage = if (result.isSuccess) "Role revoked" else result.exceptionOrNull()?.message ?: "Failed"
+                                    if (result.isSuccess) adminAccounts = app.container.repository.fetchAdminAccounts()
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // Audit Logs
+                item {
+                    HorizontalDivider(color = EaglyricColors.BorderHairline)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Audit Logs",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = EaglyricColors.InkCharcoal
+                    )
+                }
+
+                items(auditLogs.size) { idx ->
+                    val log = auditLogs[idx]
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${log.action}: ${log.songTitle}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = EaglyricColors.InkCharcoal,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Text(
+                            text = "by ${log.performedByEmail} · ${
+                                java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault())
+                                    .format(log.timestamp.toDate())
+                            }",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EaglyricColors.InkMuted
+                        )
+                    }
+                }
+
+                // Contribute Counts
+                item {
+                    HorizontalDivider(color = EaglyricColors.BorderHairline)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Contributions by Account",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = EaglyricColors.InkCharcoal
+                    )
+                }
+
+                val sortedCounts = contributeCounts.entries.sortedByDescending { it.value }
+                items(sortedCounts.size) { idx ->
+                    val entry = sortedCounts[idx]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = entry.key.take(24),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = EaglyricColors.InkCharcoal,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${entry.value} songs",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EaglyricColors.InkMuted
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

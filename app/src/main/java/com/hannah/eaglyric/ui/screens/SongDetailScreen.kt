@@ -108,7 +108,6 @@ fun SongDetailScreen(
     fontSizeSp: Float,
     canEditMaster: Boolean,
     onBack: () -> Unit,
-    onSelectKey: (String?) -> Unit,
     onAdjustFontSize: (Float) -> Unit,
     onSaveCustomSlides: (List<CustomSlideEntry>) -> Unit,
     onResetCustomSlides: () -> Unit,
@@ -135,7 +134,6 @@ fun SongDetailScreen(
         return
     }
 
-    var showKeySheet by rememberSaveable { mutableStateOf(false) }
     var showArrangeSheet by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -254,25 +252,6 @@ fun SongDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        onClick = { showKeySheet = true },
-                        shape = RoundedCornerShape(8.dp),
-                        color = EaglyricColors.CanvasWarm,
-                        border = BorderStroke(1.dp, EaglyricColors.BorderStrong),
-                        modifier = Modifier.heightIn(min = 34.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = if (song.customKey.isNullOrBlank()) "Pick Key" else "Key ${song.customKey}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                                color = EaglyricColors.InkCharcoal
-                            )
-                        }
-                    }
-
                     Row(
                         modifier = Modifier
                             .heightIn(min = 34.dp)
@@ -564,21 +543,6 @@ fun SongDetailScreen(
         }
     }
 
-    if (showKeySheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showKeySheet = false },
-            containerColor = EaglyricColors.SurfaceWhite
-        ) {
-            KeyPickerSheet(
-                selectedKey = song.customKey,
-                onSelectKey = { key ->
-                    onSelectKey(key)
-                    showKeySheet = false
-                }
-            )
-        }
-    }
-
     if (showArrangeSheet) {
         ModalBottomSheet(
             onDismissRequest = { showArrangeSheet = false },
@@ -643,82 +607,6 @@ fun SongDetailScreen(
     }
 }
 
-@Composable
-private fun KeyPickerSheet(
-    selectedKey: String?,
-    onSelectKey: (String?) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "Your Key",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = EaglyricColors.InkCharcoal,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Text(
-                    text = "Saved on this device",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = EaglyricColors.InkMuted
-                )
-            }
-            if (!selectedKey.isNullOrBlank()) {
-                TextButton(onClick = { onSelectKey(null) }) {
-                    Text("Clear", color = EaglyricColors.InkMuted)
-                }
-            }
-        }
-
-        MusicalKeys.ALL.chunked(4).forEach { rowKeys ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                rowKeys.forEach { key ->
-                    val isSelected = key == selectedKey
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSelected) EaglyricColors.InkCharcoal else EaglyricColors.CanvasWarm)
-                            .border(
-                                1.dp,
-                                if (isSelected) EaglyricColors.InkCharcoal else EaglyricColors.BorderHairline,
-                                RoundedCornerShape(8.dp)
-                            )
-                            .semantics {
-                                role = Role.RadioButton
-                                selected = isSelected
-                                contentDescription = "Key $key"
-                            }
-                            .clickable { onSelectKey(key) }
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = key,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) EaglyricColors.SurfaceWhite else EaglyricColors.InkCharcoal
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun ArrangeSlidesSheet(
@@ -1030,7 +918,6 @@ private fun SongDetailScreenPreview() {
             fontSizeSp = 22f,
             canEditMaster = true,
             onBack = {},
-            onSelectKey = {},
             onAdjustFontSize = {},
             onSaveCustomSlides = {},
             onResetCustomSlides = {},

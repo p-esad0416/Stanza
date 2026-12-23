@@ -1,4 +1,4 @@
-package com.hannah.eaglyric.data.remote
+﻿package com.hannah.eaglyric.data.remote
 
 import android.content.Context
 import com.google.firebase.FirebaseApp
@@ -199,9 +199,133 @@ class FirestoreSyncDataSource(private val context: Context) {
         val firebaseAvailable: Boolean
     )
 
+    suspend fun fetchIsSuperAdmin(uid: String): Boolean {
+        val db = firestoreOrNull() ?: return false
+        return try {
+            db.collection(COLLECTION_SUPERADMINS).document(uid).get(Source.SERVER).await().exists()
+        } catch (_: Exception) { false }
+    }
+
+    data class AuditLogEntry(
+        val action: String,
+        val songId: String,
+        val songTitle: String,
+        val performedBy: String,
+        val performedByEmail: String,
+        val timestamp: com.google.firebase.Timestamp
+    )
+
+    suspend fun writeAuditLog(entry: AuditLogEntry) {
+        val db = firestoreOrNull() ?: return
+        try {
+            db.collection("audit_logs").add(
+                mapOf(
+                    "action" to entry.action,
+                    "songId" to entry.songId,
+                    "songTitle" to entry.songTitle,
+                    "performedBy" to entry.performedBy,
+                    "performedByEmail" to entry.performedByEmail,
+                    "timestamp" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } catch (_: Exception) { }
+    }
+
+    suspend fun fetchAuditLogs(limit: Long = 100): List<AuditLogEntry> {
+        val db = firestoreOrNull() ?: return emptyList()
+        return try {
+            db.collection("audit_logs")
+                .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .limit(limit)
+                .get(Source.SERVER)
+                .await()
+                .documents
+                .mapNotNull { doc ->
+                    AuditLogEntry(
+                        action = doc.getString("action") ?: return@mapNotNull null,
+                        songId = doc.getString("songId") ?: "",
+                        songTitle = doc.getString("songTitle") ?: "",
+                        performedBy = doc.getString("performedBy") ?: "",
+                        performedByEmail = doc.getString("performedByEmail") ?: "",
+                        timestamp = doc.getTimestamp("timestamp") ?: return@mapNotNull null
+                    )
+                }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    suspend fun fetchContributeCounts(): Map<String, Int> {
+        val db = firestoreOrNull() ?: return emptyMap()
+        return try {
+            val snapshot = db.collection("songs")
+                .whereEqualTo("isDeleted", false)
+                .get(Source.SERVER).await()
+            snapshot.documents
+                .groupingBy { it.getString("creatorUid") ?: "unknown" }
+                .eachCount()
+        } catch (_: Exception) { emptyMap() }
+    }
+
+    suspend fun createUserAccount(email: String, password: String): Result<String> {
+        val auth = authOrNull() ?: return Result.failure(IllegalStateException("Firebase not configured."))
+        return try {
+            val uid = auth.createUserWithEmailAndPassword(email.trim(), password).await().user?.uid
+                ?: return Result.failure(IllegalStateException("Account creation failed."))
+            Result.success(uid)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Account creation failed.", e))
+        }
+    }
+
+    suspend fun sendPasswordResetEmail(email: String): Result<Unit> {
+        val auth = authOrNull() ?: return Result.failure(IllegalStateException("Firebase not configured."))
+        return try {
+            auth.sendPasswordResetEmail(email.trim()).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Failed to send reset email.", e))
+        }
+    }
+
+    suspend fun fetchAdminAccounts(): List<Map<String, Any>> {
+        val db = firestoreOrNull() ?: return emptyList()
+        return try {
+            db.collection("admins").get(Source.SERVER).await()
+                .documents.map { doc ->
+                    mapOf(
+                        "uid" to (doc.id),
+                        "email" to (doc.getString("email") ?: ""),
+                        "displayName" to (doc.getString("displayName") ?: "")
+                    )
+                }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    suspend fun grantAdminRole(uid: String, email: String): Result<Unit> {
+        val db = firestoreOrNull() ?: return Result.failure(IllegalStateException("Firebase not configured."))
+        return try {
+            db.collection("admins").document(uid).set(
+                mapOf("email" to email, "grantedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Failed to grant role.", e))
+        }
+    }
+
+    suspend fun revokeAdminRole(uid: String): Result<Unit> {
+        val db = firestoreOrNull() ?: return Result.failure(IllegalStateException("Firebase not configured."))
+        return try {
+            db.collection("admins").document(uid).delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Failed to revoke role.", e))
+        }
+    }
+
     companion object {
         const val COLLECTION_SONGS = "songs"
         const val COLLECTION_ADMINS = "admins"
         const val FIELD_SERVER_UPDATED_AT = "serverUpdatedAt"
+        const val COLLECTION_SUPERADMINS = "superadmins"
     }
 }

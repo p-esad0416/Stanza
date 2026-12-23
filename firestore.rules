@@ -45,9 +45,19 @@ service cloud.firestore {
     }
 
     match /admins/{uid} {
-      // A signed-in user may check only their own admin status.
+      allow read: if isSignedIn() && (request.auth.uid == uid || exists(/databases/$(database)/documents/superadmins/$(request.auth.uid)));
+      allow write: if isSignedIn() && exists(/databases/$(database)/documents/superadmins/$(request.auth.uid));
+    }
+
+    match /superadmins/{uid} {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow write: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isSignedIn() && exists(/databases/$(database)/documents/superadmins/$(request.auth.uid));
+      allow create: if isAdmin();
+      allow update, delete: if false;
     }
   }
 }
