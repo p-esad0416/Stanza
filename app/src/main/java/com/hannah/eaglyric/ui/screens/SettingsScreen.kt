@@ -78,6 +78,7 @@ import com.hannah.eaglyric.ui.HomeUiState
 import com.hannah.eaglyric.ui.components.PrimaryInkButton
 import com.hannah.eaglyric.ui.components.SecondaryHairlineButton
 import com.hannah.eaglyric.ui.theme.EaglyricColors
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -463,33 +464,29 @@ private fun SignedInInfo(
     onSendReset: (String) -> Unit
 ) {
     val email = uiState.adminSession.email.orEmpty()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var resetCooldown by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(resetCooldown) {
+        if (resetCooldown > 0) { kotlinx.coroutines.delay(1000); resetCooldown-- }
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // Role badge only — email is already shown in the row label above
+        val roleBadgeBg = if (uiState.adminSession.isAdmin) EaglyricColors.ReadyBg else EaglyricColors.JoyfulBg
+        val roleBadgeInk = if (uiState.adminSession.isAdmin) EaglyricColors.ReadyInk else EaglyricColors.JoyfulInk
+        val roleLabel = if (uiState.adminSession.isAdmin) {
+            if (uiState.isSuperAdmin) "Superadmin · Publishing active" else "Admin · Publishing active"
+        } else "Signed in · pending approval"
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(roleBadgeBg)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
-            val roleBadgeBg = if (uiState.adminSession.isAdmin) EaglyricColors.ReadyBg else EaglyricColors.JoyfulBg
-            val roleBadgeInk = if (uiState.adminSession.isAdmin) EaglyricColors.ReadyInk else EaglyricColors.JoyfulInk
-            val roleBadgeBorder = if (uiState.adminSession.isAdmin) EaglyricColors.ReadyBorder else EaglyricColors.JoyfulBorder
-            val roleLabel = if (uiState.adminSession.isAdmin) "Admin" else "Pending"
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(roleBadgeBg)
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Text(text = roleLabel, style = MaterialTheme.typography.labelSmall, color = roleBadgeInk)
-            }
-            Text(
-                text = email.ifBlank { "Signed in" },
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = EaglyricColors.InkCharcoal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(text = roleLabel, style = MaterialTheme.typography.labelSmall, color = roleBadgeInk)
         }
         if (!uiState.adminSession.isAdmin) {
             SecondaryHairlineButton(
@@ -501,8 +498,18 @@ private fun SignedInInfo(
         }
         if (email.isNotBlank()) {
             SecondaryHairlineButton(
-                text = "Send Password Reset",
-                onClick = { onSendReset(email) },
+                text = when {
+                    resetCooldown > 0 -> "Email sent — retry in ${resetCooldown}s"
+                    isBusy -> "Sending…"
+                    else -> "Send Password Reset"
+                },
+                enabled = !isBusy && resetCooldown == 0,
+                onClick = {
+                    scope.launch {
+                        onSendReset(email)
+                        resetCooldown = 60
+                    }
+                },
                 modifier = Modifier.fillMaxWidth()
             )
         }

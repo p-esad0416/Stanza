@@ -294,7 +294,7 @@ class FirestoreSyncDataSource(private val context: Context) {
                     mapOf(
                         "uid" to (doc.id),
                         "email" to (doc.getString("email") ?: ""),
-                        "displayName" to (doc.getString("displayName") ?: "")
+                        "name" to (doc.getString("name") ?: doc.getString("displayName") ?: "")
                     )
                 }
         } catch (_: Exception) { emptyList() }
@@ -322,7 +322,29 @@ class FirestoreSyncDataSource(private val context: Context) {
         }
     }
 
-    suspend fun updateAdminName(uid: String, name: String): Result<Unit> {
+    suspend fun grantSuperadminRole(uid: String, email: String): Result<Unit> {
+        val db = firestoreOrNull() ?: return Result.failure(IllegalStateException("Firebase not configured."))
+        return try {
+            db.collection(COLLECTION_SUPERADMINS).document(uid).set(
+                mapOf("email" to email, "grantedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Failed.", e))
+        }
+    }
+
+    suspend fun revokeSuperadminRole(uid: String): Result<Unit> {
+        val db = firestoreOrNull() ?: return Result.failure(IllegalStateException("Firebase not configured."))
+        return try {
+            db.collection(COLLECTION_SUPERADMINS).document(uid).delete().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Failed.", e))
+        }
+    }
+
+        suspend fun updateAdminName(uid: String, name: String): Result<Unit> {
         val db = firestoreOrNull() ?: return Result.failure(IllegalStateException("Firebase not configured."))
         return try {
             db.collection(COLLECTION_ADMINS).document(uid).update("name", name).await()

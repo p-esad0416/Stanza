@@ -384,6 +384,9 @@ class WorshipRepository(
     suspend fun grantAdminRole(uid: String, email: String) = remote.grantAdminRole(uid, email)
     suspend fun revokeAdminRole(uid: String) = remote.revokeAdminRole(uid)
     suspend fun updateAdminName(uid: String, name: String) = remote.updateAdminName(uid, name)
+    suspend fun fetchIsSuperAdmin(uid: String): Boolean = remote.fetchIsSuperAdmin(uid) ?: false
+    suspend fun grantSuperadminRole(uid: String, email: String) = remote.grantSuperadminRole(uid, email)
+    suspend fun revokeSuperadminRole(uid: String) = remote.revokeSuperadminRole(uid)
     suspend fun fetchAuditLogs() = remote.fetchAuditLogs()
     suspend fun fetchContributeCounts() = remote.fetchContributeCounts()
 

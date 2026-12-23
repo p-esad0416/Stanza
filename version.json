@@ -1,7 +1,7 @@
 {
-  "versionCode": 7,
-  "versionName": "5.1",
-  "changelog": "Settings redesign, superadmin panel, audit logs, account management.",
-  "apkUrl": "https://github.com/p-esad0416/Stanza/releases/download/v5.1/Stanza-v5.1.apk",
+  "versionCode": 8,
+  "versionName": "5.2",
+  "changelog": "Superadmin improvements, password reset cooldown, cleaner account cards.",
+  "apkUrl": "https://github.com/p-esad0416/Stanza/releases/download/v5.2/Stanza-v5.2.apk",
   "mandatory": false
 }
