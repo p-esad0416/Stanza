@@ -1,4 +1,4 @@
-﻿package com.hannah.eaglyric.data.remote
+package com.hannah.eaglyric.data.remote
 
 import android.content.Context
 import com.google.firebase.FirebaseApp
@@ -319,6 +319,16 @@ class FirestoreSyncDataSource(private val context: Context) {
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(IllegalStateException(e.localizedMessage ?: "Failed to revoke role.", e))
+        }
+    }
+
+    suspend fun updateAdminName(uid: String, name: String): Result<Unit> {
+        val db = firestoreOrNull() ?: return Result.failure(IllegalStateException("Firebase not configured."))
+        return try {
+            db.collection(COLLECTION_ADMINS).document(uid).update("name", name).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Failed.", e))
         }
     }
 

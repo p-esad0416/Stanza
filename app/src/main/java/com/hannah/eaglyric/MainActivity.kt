@@ -54,6 +54,9 @@ import com.hannah.eaglyric.ui.screens.AddSongScreen
 import com.hannah.eaglyric.ui.screens.HomeScreen
 import com.hannah.eaglyric.ui.screens.LiveLeadingScreen
 import com.hannah.eaglyric.ui.screens.SongDetailScreen
+import com.hannah.eaglyric.ui.screens.SettingsScreen
+import com.hannah.eaglyric.ui.screens.SuperadminScreen
+import com.hannah.eaglyric.ui.screens.AuditLogsScreen
 import com.hannah.eaglyric.ui.theme.EaglyricColors
 import com.hannah.eaglyric.ui.theme.EaglyricMotion
 import com.hannah.eaglyric.ui.theme.EaglyricTheme
@@ -255,6 +258,9 @@ private object Routes {
     const val SONG_DETAIL = "song_detail/{songId}"
     const val SONG_FULLSCREEN = "song_fullscreen/{songId}"
     const val LIVE_LEADING = "live_leading"
+    const val SETTINGS = "settings"
+    const val SUPERADMIN = "superadmin"
+    const val SUPERADMIN_AUDIT_LOGS = "superadmin_audit_logs"
 
     fun editSong(songId: String) = "edit_song/$songId"
     fun songDetail(songId: String) = "song_detail/$songId"
@@ -309,8 +315,6 @@ private fun EaglyricAppNavHost(
         composable(Routes.HOME) {
             HomeScreen(
                 uiState = homeState.copy(isDarkTheme = isDarkTheme),
-                adminAuthBusy = adminAuthBusy,
-                adminAuthError = adminAuthError,
                 onSearchChange = viewModel::setSearchQuery,
                 onMoodFilterChange = viewModel::setMoodFilter,
                 onLanguageFilterChange = viewModel::setLanguageFilter,
@@ -334,11 +338,10 @@ private fun EaglyricAppNavHost(
                         launchSingleTop = true
                     }
                 },
+                onSettingsClick = {
+                    navController.navigate(Routes.SETTINGS) { launchSingleTop = true }
+                },
                 onSyncClick = viewModel::refreshFromCloud,
-                onAdminSignIn = viewModel::signInAdmin,
-                onAdminRecheckRole = viewModel::recheckAdminRole,
-                onAdminSignOut = viewModel::signOutAdmin,
-                onClearAdminError = viewModel::clearAdminAuthError,
                 onToggleTheme = onToggleThemeWithReveal,
                 onThemeButtonPositioned = onThemeButtonPositioned,
                 onUndoCompletion = viewModel::undoLineupCompletion,
@@ -354,7 +357,6 @@ private fun EaglyricAppNavHost(
                     }
                 },
                 onDismissUpdate = viewModel::dismissUpdate,
-                onToggleAutoUpdate = { viewModel.setAutoUpdateEnabled(!homeState.autoUpdateEnabled) }
             )
         }
 
@@ -564,6 +566,39 @@ private fun EaglyricAppNavHost(
                     }
                 }
             )
+        }
+
+        composable(Routes.SETTINGS) {
+            SettingsScreen(
+                uiState = homeState.copy(isDarkTheme = isDarkTheme),
+                adminAuthBusy = adminAuthBusy,
+                adminAuthError = adminAuthError,
+                onBack = { navController.popBackStack() },
+                onToggleTheme = onToggleThemeWithReveal,
+                onThemeButtonPositioned = onThemeButtonPositioned,
+                onToggleAutoUpdate = { viewModel.setAutoUpdateEnabled(!homeState.autoUpdateEnabled) },
+                onAdminSignIn = viewModel::signInAdmin,
+                onAdminRecheckRole = viewModel::recheckAdminRole,
+                onAdminSignOut = viewModel::signOutAdmin,
+                onClearAdminError = viewModel::clearAdminAuthError,
+                onAdminSendReset = { email -> viewModel.sendPasswordResetEmail(email) {} },
+                onNavigateToSuperadmin = {
+                    navController.navigate(Routes.SUPERADMIN) { launchSingleTop = true }
+                }
+            )
+        }
+
+        composable(Routes.SUPERADMIN) {
+            SuperadminScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToAuditLogs = {
+                    navController.navigate(Routes.SUPERADMIN_AUDIT_LOGS) { launchSingleTop = true }
+                }
+            )
+        }
+
+        composable(Routes.SUPERADMIN_AUDIT_LOGS) {
+            AuditLogsScreen(onBack = { navController.popBackStack() })
         }
     }
 }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 6,
-  "versionName": "5.0",
-  "changelog": "Version 5.0 release.",
-  "apkUrl": "https://github.com/p-esad0416/Stanza/releases/download/v5.0/Stanza-v5.0.apk",
+  "versionCode": 7,
+  "versionName": "5.1",
+  "changelog": "Settings redesign, superadmin panel, audit logs, account management.",
+  "apkUrl": "https://github.com/p-esad0416/Stanza/releases/download/v5.1/Stanza-v5.1.apk",
   "mandatory": false
 }
