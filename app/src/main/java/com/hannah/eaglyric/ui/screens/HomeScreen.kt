@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -79,6 +80,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -183,6 +185,7 @@ fun HomeScreen(
     onAddSongClick: () -> Unit,
     onStartLineup: (LiveMode) -> Unit,
     onSyncClick: () -> Unit,
+    onPublishToAll: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onToggleTheme: () -> Unit,
     onThemeButtonPositioned: (Offset) -> Unit = {},
@@ -230,6 +233,7 @@ fun HomeScreen(
                     applyCutoutPadding = !useSideRail,
                     onAddSongClick = onAddSongClick,
                     onSyncClick = onSyncClick,
+                    onPublishToAll = onPublishToAll,
                     onSettingsClick = onSettingsClick,
                     onThemeButtonPositioned = onThemeButtonPositioned
                 )
@@ -566,6 +570,7 @@ private fun HomeHeader(
     applyCutoutPadding: Boolean,
     onAddSongClick: () -> Unit,
     onSyncClick: () -> Unit,
+    onPublishToAll: () -> Unit,
     onSettingsClick: () -> Unit,
     onThemeButtonPositioned: (Offset) -> Unit
 ) {
@@ -638,6 +643,25 @@ private fun HomeHeader(
                     Surface(onClick = onSyncClick, shape = CircleShape, color = EaglyricColors.CanvasWarm, border = BorderStroke(1.dp, EaglyricColors.BorderHairline), modifier = Modifier.size(40.dp)) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(imageVector = Icons.Outlined.Sync, contentDescription = if (isSyncing) "Syncing songs" else "Sync songs", tint = EaglyricColors.InkSecondary, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = spinAngle })
+                        }
+                    }
+                }
+                // Publish to all — admin only: full push + pull
+                if (firebaseConfigured && adminSession.isAdmin) {
+                    Surface(
+                        onClick = onPublishToAll,
+                        shape = CircleShape,
+                        color = EaglyricColors.CanvasWarm,
+                        border = BorderStroke(1.dp, EaglyricColors.BorderHairline),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudUpload,
+                                contentDescription = "Publish to all devices",
+                                tint = EaglyricColors.InkSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -892,6 +916,7 @@ private fun LibraryBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(EaglyricColors.SurfaceWhite)
+            .imePadding()
     ) {
         HorizontalDivider(color = EaglyricColors.BorderHairline)
 

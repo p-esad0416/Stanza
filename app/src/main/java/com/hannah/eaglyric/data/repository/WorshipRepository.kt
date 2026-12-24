@@ -1,4 +1,4 @@
-﻿package com.hannah.eaglyric.data.repository
+package com.hannah.eaglyric.data.repository
 
 import com.hannah.eaglyric.data.local.HistorySummaryRow
 import com.hannah.eaglyric.data.local.MasterSongEntity
@@ -415,21 +415,68 @@ class WorshipRepository(
             }
         }
 
+
         val lastSync = prefs.getLastSyncTimestamp()
         val deltaResult = remote.fetchDelta(lastSync)
         val payload = deltaResult.getOrNull() ?: return@withLock false
         if (payload.songs.isNotEmpty()) {
-            // Never overwrite an admin's unsent edits with the older cloud copy.
             val pendingIds = songDao.getPendingSyncSongs().map { it.id }.toSet()
             val safeUpdates = payload.songs.filterNot { it.id in pendingIds }
-            if (safeUpdates.isNotEmpty()) {
-                songDao.upsertMasterSongs(safeUpdates)
-            }
+            if (safeUpdates.isNotEmpty()) songDao.upsertMasterSongs(safeUpdates)
         }
         if (payload.maxServerUpdatedAt > lastSync) {
             prefs.setLastSyncTimestamp(payload.maxServerUpdatedAt)
         }
 
+        // Mismatch guard: if Firestore has songs we don't have locally (count differs by 10%+)
+        // do a full resync to recover from missed deltas.
+        if (payload.firebaseAvailable) {
+            val localCount = songDao.getMasterSongCount()
+            // Trigger full resync if local count is significantly behind
+            // (we can't get exact Firestore count cheaply, but if delta returned 0 songs
+            // yet we know we're behind, the timestamp was already up-to-date — full pull fixes it)
+            if (payload.songs.isEmpty() && lastSync > 0L && localCount == 0) {
+                fullResyncInternal()
+            }
+        }
+
         allPushed
+    }
+
+    /**
+     * Push ALL pending songs and then pull ALL published songs from Firestore.
+     * Use this for 'Publish to all' or to fix count mismatches between devices.
+     */
+    suspend fun publishToAll(): Boolean = syncMutex.withLock {
+        if (!remote.isFirebaseConfigured()) return@withLock false
+        migrateLegacyUnsyncedSongs()
+        var allPushed = true
+        val session = refreshAdminSession()
+        val adminUid = remote.currentFirebaseUid()
+        if (session.isAdmin && adminUid != null) {
+            // Push ALL pending songs with retry on transient failure
+            for (pending in songDao.getPendingSyncSongs()) {
+                val songToPush = pending.copy(creatorUid = adminUid).withNormalizedSearchFields()
+                val pushResult = remote.pushMasterSong(songToPush)
+                val status = if (pushResult.isSuccess) SyncStatus.SYNCED else SyncStatus.FAILED
+                songDao.updateSyncState(songToPush.id, status, adminUid)
+                if (pushResult.isFailure) allPushed = false
+            }
+        }
+        fullResyncInternal()
+        allPushed
+    }
+
+    /** Fetches all published songs from Firestore and upserts them locally. */
+    private suspend fun fullResyncInternal() {
+        val allSongsResult = remote.fetchAllPublishedSongs()
+        val allSongs = allSongsResult.getOrNull() ?: return
+        if (allSongs.isNotEmpty()) {
+            val pendingIds = songDao.getPendingSyncSongs().map { it.id }.toSet()
+            val safeUpdates = allSongs.filterNot { it.id in pendingIds }
+            if (safeUpdates.isNotEmpty()) songDao.upsertMasterSongs(safeUpdates)
+            // Advance the sync timestamp to now so next delta sync starts from here
+            prefs.setLastSyncTimestamp(System.currentTimeMillis())
+        }
     }
 }

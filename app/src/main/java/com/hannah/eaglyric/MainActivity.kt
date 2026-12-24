@@ -342,6 +342,7 @@ private fun EaglyricAppNavHost(
                     navController.navigate(Routes.SETTINGS) { launchSingleTop = true }
                 },
                 onSyncClick = viewModel::refreshFromCloud,
+                onPublishToAll = viewModel::publishToAll,
                 onToggleTheme = onToggleThemeWithReveal,
                 onThemeButtonPositioned = onThemeButtonPositioned,
                 onUndoCompletion = viewModel::undoLineupCompletion,

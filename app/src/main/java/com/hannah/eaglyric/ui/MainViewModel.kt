@@ -413,6 +413,18 @@ class MainViewModel(
         }
     }
 
+    fun publishToAll() {
+        if (!repository.isFirebaseConfigured() || isSyncing.value) return
+        viewModelScope.launch {
+            isSyncing.value = true
+            try {
+                repository.publishToAll()
+            } finally {
+                isSyncing.value = false
+            }
+        }
+    }
+
     fun refreshFromCloud() {
         if (!repository.isFirebaseConfigured() || isSyncing.value) return
         viewModelScope.launch {

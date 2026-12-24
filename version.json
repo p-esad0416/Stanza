@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "5.2",
-  "changelog": "Superadmin improvements, password reset cooldown, cleaner account cards.",
-  "apkUrl": "https://github.com/p-esad0416/Stanza/releases/download/v5.2/Stanza-v5.2.apk",
+  "versionCode": 9,
+  "versionName": "5.3",
+  "changelog": "Search keyboard fix, sync improvements, Publish to all button.",
+  "apkUrl": "https://github.com/p-esad0416/Stanza/releases/download/v5.3/Stanza-v5.3.apk",
   "mandatory": false
 }

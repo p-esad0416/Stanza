@@ -97,7 +97,7 @@ class FirestoreSyncDataSource(private val context: Context) {
         )
         return runCatching {
             val snapshot = db.collection(COLLECTION_SONGS)
-                .whereGreaterThan(FIELD_SERVER_UPDATED_AT, millisToTimestamp(lastServerSyncMillis))
+                .whereGreaterThanOrEqualTo(FIELD_SERVER_UPDATED_AT, millisToTimestamp(lastServerSyncMillis))
                 .get(Source.SERVER)
                 .await()
 
@@ -187,6 +187,49 @@ class FirestoreSyncDataSource(private val context: Context) {
         }.map { }
     }
 
+    /**
+     * Fetches ALL published (non-deleted) songs from Firestore regardless of timestamp.
+     * Used for full sync / "Publish to all" to recover from missed delta syncs.
+     */
+    suspend fun fetchAllPublishedSongs(): Result<List<MasterSongEntity>> {
+        val db = firestoreOrNull() ?: return Result.success(emptyList())
+        return runCatching {
+            val snapshot = db.collection(COLLECTION_SONGS)
+                .whereEqualTo("isDeleted", false)
+                .get(Source.SERVER)
+                .await()
+
+            snapshot.documents.mapNotNull { doc ->
+                val title = doc.getString("title") ?: return@mapNotNull null
+                val author = doc.getString("author")?.trim().orEmpty()
+                val serverMillis = doc.getTimestamp(FIELD_SERVER_UPDATED_AT)?.toDate()?.time
+                val updatedAt = doc.getLong("updatedAt") ?: serverMillis ?: System.currentTimeMillis()
+                val mood = SongMood.entries.firstOrNull {
+                    it.name.equals(doc.getString("mood"), ignoreCase = true)
+                } ?: SongMood.JOYFUL
+                val rawLang = doc.getString("language").orEmpty()
+                val language = when {
+                    rawLang.equals("TAGALOG", ignoreCase = true) ||
+                        rawLang.equals("TAGLISH", ignoreCase = true) -> SongLanguage.TAGALOG
+                    else -> SongLanguage.ENGLISH
+                }
+                @Suppress("UNCHECKED_CAST")
+                val rawSlides = doc.get("slides") as? List<Map<String, Any?>> ?: emptyList()
+                val slides = rawSlides.mapIndexedNotNull { idx, map ->
+                    val lines = map["lines"] as? String ?: return@mapIndexedNotNull null
+                    val label = map["label"] as? String ?: "Verse "
+                    val id = map["id"] as? String ?: "slide_16005"
+                    LyricSlide(id = id, label = label, lines = lines)
+                }
+                MasterSongEntity(
+                    id = doc.id, title = title, author = author, slides = slides,
+                    language = language, mood = mood,
+                    creatorUid = doc.getString("creatorUid").orEmpty(),
+                    updatedAt = updatedAt, isDeleted = false, syncStatus = SyncStatus.SYNCED
+                ).withNormalizedSearchFields()
+            }
+        }
+    }
     private fun millisToTimestamp(millis: Long): Timestamp {
         val seconds = millis / 1_000
         val nanos = ((millis % 1_000) * 1_000_000).toInt()
